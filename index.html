@@ -69,7 +69,8 @@ const KEY='cassa-calcetto-v1';
 let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.players)S={players:[],matches:[],moves:[],set:{fee:5,rate:60,hours:1}};
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{S.upd=Date.now();store();markDirty()};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -94,7 +95,7 @@ function calc(){
 }
 const row=(l,v)=>`<div class="row"><span>${l}</span><b class="${v<0?'neg':''}">${eur(v)}</b></div>`;
 
-function head(){return `<header><h1>Cassa calcetto</h1><select id="ss" aria-label="Stagione">${seasons().map(y=>`<option value="${y}" ${y==cur?'selected':''}>Stagione ${sName(y)}</option>`).join('')}</select></header>`}
+function head(){return `<header><div><h1>Cassa calcetto</h1><div id="sy" class="mute" style="font-size:13px"></div></div><select id="ss" aria-label="Stagione">${seasons().map(y=>`<option value="${y}" ${y==cur?'selected':''}>Stagione ${sName(y)}</option>`).join('')}</select></header>`}
 
 function vCassa(){
   const c=calc();
@@ -130,7 +131,7 @@ function vExtra(){
 }
 
 function vDati(){
-  return `<h2 style="margin-top:4px">Valori predefiniti</h2>
+  return `${vSync()}<h2>Valori predefiniti</h2>
   <div class="card" style="padding:14px"><div class="grid"><label class="f">Quota a presenza (€)<input id="sf" type="number" inputmode="decimal" step="0.5" value="${S.set.fee}"></label><label class="f">Costo orario campo (€)<input id="sr" type="number" inputmode="decimal" step="0.5" value="${S.set.rate}"></label></div>
   <label class="f" style="margin-top:10px">Ore per partita<input id="sh" type="number" inputmode="decimal" step="0.5" value="${S.set.hours}"></label>
   <button class="btn full" data-act="sets">Salva valori</button>
@@ -143,12 +144,12 @@ function vDati(){
   <input type="file" id="impf" accept=".json,application/json" aria-label="File di backup">
   <textarea id="imp" placeholder="Oppure incolla qui il testo del backup" style="margin-top:8px"></textarea>
   <button class="btn sec full" data-act="imp">Ripristina (sostituisce i dati attuali)</button>
-  <p class="mute">I dati stanno solo in questo browser. Se cancelli i dati di Chrome li perdi: fai un backup ogni tanto.</p>`;
+  <p class="mute">Senza sincronizzazione i dati stanno solo in questo browser: se cancelli i dati di Chrome li perdi. Fai un backup ogni tanto.</p>`;
 }
 
 const TABS=[['cassa','Cassa',vCassa],['partite','Partite',vPartite],['giocatori','Giocatori',vGiocatori],['extra','Extra',vExtra],['dati','Dati',vDati]];
 function render(){
-  $('#app').innerHTML=head()+TABS.find(t=>t[0]==tab)[2]();
+  $('#app').innerHTML=head()+TABS.find(t=>t[0]==tab)[2]();syUI();
   $('#nav').innerHTML=TABS.map(t=>`<button data-act="tab" data-v="${t[0]}" class="${t[0]==tab?'on':''}">${t[1]}</button>`).join('');
 }
 
@@ -183,7 +184,71 @@ async function out(name,text,type){
   try{await navigator.clipboard.writeText(text);toast('Copiato negli appunti')}catch(e){toast('Tieni premuto sul testo qui sotto per copiarlo')}
 }
 
+
+// ---- Sincronizzazione con un repository GitHub privato (file data.json) ----
+const GK='cassa-calcetto-sync';
+let G={};try{G=JSON.parse(localStorage.getItem(GK))||{}}catch(e){}
+const gsave=()=>{try{localStorage.setItem(GK,JSON.stringify(G))}catch(e){}};
+let busy=false,pt,syMsg='',CF=null;
+const b64e=s=>btoa(unescape(encodeURIComponent(s)));
+const b64d=s=>decodeURIComponent(escape(atob(s.replace(/\s/g,''))));
+const api=()=>`https://api.github.com/repos/${G.repo}/contents/data.json`;
+const hd=()=>({'Authorization':'Bearer '+G.token,'Accept':'application/vnd.github+json'});
+function say(m){syMsg=m;syUI()}
+function syUI(){const e=$('#sy');if(!e)return;e.textContent=!G.token?'Dati solo su questo dispositivo':syMsg||(G.dirty?'Da sincronizzare':'Sincronizzato con GitHub')}
+function markDirty(){if(!G.token)return;G.dirty=true;gsave();say('');clearTimeout(pt);pt=setTimeout(sync,1500)}
+function vSync(){
+  const h='<h2 style="margin-top:4px">Sincronizzazione GitHub</h2>';
+  return G.token?`${h}<div class="card" style="padding:14px"><div>Collegato a <b>${esc(G.repo)}</b></div><div class="grid" style="margin-top:10px"><button class="btn" data-act="syncnow">Sincronizza ora</button><button class="btn sec" data-act="unlink">Scollega</button></div></div>`
+  :`${h}<div class="card" style="padding:14px"><p class="mute" style="margin-top:0">Salva i dati in un repository privato per ritrovarli su ogni dispositivo.</p><label class="f">Repository dati (utente/nome)<input id="gr" type="text" placeholder="miouser/calcetto-dati" autocapitalize="off" autocomplete="off"></label><label class="f" style="margin-top:10px">Token di accesso<input id="gt" type="password" autocomplete="off"></label><button class="btn full" data-act="link">Collega e sincronizza</button></div>`;
+}
+async function put(sh){
+  const ver=S.upd,body={message:'Dati '+new Date().toISOString().slice(0,16),content:b64e(JSON.stringify(S,null,1))};
+  if(sh)body.sha=sh;
+  const r=await fetch(api(),{method:'PUT',headers:{...hd(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw r.status;
+  const j=await r.json();G.sha=j.content.sha;if(S.upd===ver)G.dirty=false;gsave();
+}
+async function sync(){
+  if(!G.token)return;
+  if(busy){if(G.dirty){clearTimeout(pt);pt=setTimeout(sync,1500)}return}
+  if($('#dlg').open&&!G.dirty)return;
+  busy=true;say('Sincronizzazione…');
+  try{
+    const r=await fetch(api()+'?t='+Date.now(),{headers:hd(),cache:'no-store'});
+    let rsha=null,R=null;
+    if(r.ok){const j=await r.json();rsha=j.sha;R=JSON.parse(b64d(j.content));if(!R||!R.players)throw 'formato'}
+    else if(r.status!=404)throw r.status;
+    if(!rsha){await put(null)}
+    else if(rsha===G.sha){if(G.dirty)await put(rsha)}
+    else if(!G.dirty){S=R;store();G.sha=rsha;gsave();if(!$('#dlg').open)render()}
+    else{busy=false;conflict(R,rsha);return}
+    say('');
+  }catch(e){
+    if(e===409||e===422){busy=false;return sync()}
+    say(e===401||e===403?'Token non valido o scaduto':e===404?'Repository non trovato':'Non sincronizzato (offline?)');
+  }
+  busy=false;
+}
+function conflict(R,rsha){
+  if($('#dlg').open){say('Dati diversi online: chiudi la finestra aperta');return}
+  CF={R,rsha};say('Dati diversi: scegli quali tenere');
+  $('#dlg').innerHTML=`<h2 style="margin-top:0">Dati diversi</h2><p>I dati online e quelli di questo dispositivo non coincidono.</p><p class="mute">Online: ${R.matches.length} partite, ${R.players.length} giocatori<br>Questo dispositivo: ${S.matches.length} partite, ${S.players.length} giocatori</p><div class="bar"><button class="btn sec" data-act="useremote">Usa dati online</button><button class="btn" data-act="uselocal">Usa questi</button></div><p class="mute">Ogni salvataggio resta nello storico del repository, quindi puoi recuperare la versione scartata.</p>`;
+  $('#dlg').showModal();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+addEventListener('online',sync);
+
 const acts={
+  link:async()=>{
+    const repo=$('#gr').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/$/,''),tok=$('#gt').value.trim();
+    if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!tok){toast('Inserisci repository (utente/nome) e token');return}
+    G={repo,token:tok,sha:null,dirty:!!(S.matches.length||S.moves.length||S.players.length)};gsave();render();await sync();
+  },
+  unlink:()=>{G={};gsave();render();toast('Scollegato: i dati restano su questo dispositivo')},
+  syncnow:()=>sync(),
+  useremote:()=>{S=CF.R;store();G.sha=CF.rsha;G.dirty=false;gsave();$('#dlg').close();say('');render()},
+  uselocal:()=>{G.sha=CF.rsha;G.dirty=true;gsave();$('#dlg').close();sync()},
   tab:t=>{tab=t.dataset.v;render();scrollTo(0,0)},
   newm:()=>openM(),
   editm:t=>openM(t.dataset.id),
@@ -237,7 +302,7 @@ document.addEventListener('change',e=>{
   if(t.classList.contains('pr')&&!t.checked)document.querySelector(`.pd[data-id="${t.dataset.id}"]`).checked=false;
   if(t.id=='impf'&&t.files[0]){const r=new FileReader();r.onload=()=>{$('#imp').value=r.result};r.readAsText(t.files[0])}
 });
-render();
+render();sync();
 if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>

@@ -20,3 +20,12 @@ e il salvataggio dei dati puo' dipendere da come apri il file.
 - I dati sono legati all'indirizzo da cui apri l'app: se cambi indirizzo o hosting, la trovi vuota.
 - Prima di spostare l'app, esporta "Backup completo" dalla scheda Dati e ripristinalo dopo sul nuovo indirizzo.
 - Se cancelli i dati di Chrome, perdi tutto: fai backup periodici.
+
+## Sincronizzazione dati con GitHub
+Dalla scheda Dati si puo' collegare un repository GitHub PRIVATO (separato da quello dell'app) in cui l'app salva il file data.json.
+1. Crea un repository privato (es. calcetto-dati) con un README.
+2. GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token.
+   Repository access: solo il repository dati. Permissions > Contents: Read and write.
+3. Nell'app: Dati > Sincronizzazione GitHub > inserisci utente/repository e token.
+Ripeti il collegamento su ogni dispositivo. Il token resta salvato solo nel browser del dispositivo.
+Non mettere mai i dati nel repository pubblico dell'app.

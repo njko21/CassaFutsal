@@ -56,6 +56,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 #toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline}
 textarea{width:100%;min-height:110px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--sf);font:13px/1.3 ui-monospace,monospace}
 .wrap{overflow-x:auto}
+.pb{height:7px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}.pb i{display:block;height:100%;background:var(--turf)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
 </style>
 </head>
@@ -104,7 +105,14 @@ function vCassa(){
   <div class="rows">${row('Quote incassate',c.paid)}${c.inc?row('Altre entrate',c.inc):''}${row('Affitto campo',-c.fields)}${c.exp?row('Spese extra',-c.exp):''}</div>
   <div class="note">Ancora da incassare: <b class="${c.due-c.paid>0?'debt':''}">${eur(c.due-c.paid)}</b></div>
   <h2>Giocatori</h2>
-  ${list.length?`<div class="rows">${list.map(r=>{const d=r.due-r.paid;return `<div class="row"><span><b>${esc(r.p.name)}</b><br><span class="mute">${r.n} presenze · versato ${eur(r.paid)}</span></span>${d>0?`<span style="text-align:right"><span class="debt">deve ${eur(d)}</span><br><button class="btn sm" data-act="settle" data-id="${r.p.id}">Segna saldato</button></span>`:'<span class="mute">in regola</span>'}</div>`}).join('')}</div>`:'<p class="mute">Nessuna presenza registrata in questa stagione. Aggiungi i giocatori e poi la prima partita.</p>'}`;
+  ${list.length?`<div class="rows">${list.map(r=>{const d=r.due-r.paid;return `<div class="row"><span><b>${esc(r.p.name)}</b><br><span class="mute">${r.n} presenze · versato ${eur(r.paid)}</span></span>${d>0?`<span style="text-align:right"><span class="debt">deve ${eur(d)}</span><br><button class="btn sm" data-act="settle" data-id="${r.p.id}">Segna saldato</button></span>`:'<span class="mute">in regola</span>'}</div>`}).join('')}</div>`:'<p class="mute">Nessuna presenza registrata in questa stagione. Aggiungi i giocatori e poi la prima partita.</p>'}${attSec(c)}`;
+}
+
+function attSec(c){
+  const tot=c.ms.length;if(!tot)return '';
+  const a=c.pl.filter(r=>r.n>0||r.p.active).sort((x,y)=>y.n-x.n||x.p.name.localeCompare(y.p.name));
+  if(!a.length)return '';
+  return `<h2>Presenze</h2><div class="rows">${a.map(r=>{const pc=Math.round(r.n/tot*100);return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><b>${esc(r.p.name)}</b><span><b>${pc}%</b> <span class="mute">${r.n} su ${tot}</span></span></div><div class="pb"><i style="width:${pc}%"></i></div></div>`}).join('')}</div><p class="mute">Percentuale sulle ${tot} partite della stagione ${sName(cur)}.</p>`;
 }
 
 function vPartite(){

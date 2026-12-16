@@ -85,6 +85,12 @@ const sName=y=>y+'/'+String(y+1).slice(2);
 let cur=sOf(today()),tab='cassa',editing=null;
 const seasons=()=>[...new Set([sOf(today()),cur,...S.matches.map(m=>sOf(m.date)),...S.moves.map(m=>sOf(m.date))])].sort((a,b)=>b-a);
 
+function sBal(y){
+  let b=0;
+  S.matches.forEach(m=>{if(sOf(m.date)!=y)return;b-=m.rate*m.hours;m.paid.forEach(id=>{if(m.present.includes(id))b+=m.fee})});
+  S.moves.forEach(x=>{if(sOf(x.date)==y)b+=x.amount});
+  return b;
+}
 function calc(){
   const ms=S.matches.filter(m=>sOf(m.date)==cur).sort((a,b)=>b.date.localeCompare(a.date));
   const mv=S.moves.filter(m=>sOf(m.date)==cur).sort((a,b)=>b.date.localeCompare(a.date));
@@ -92,7 +98,9 @@ function calc(){
   let due=0,paid=0,fields=0,inc=0,exp=0;
   ms.forEach(m=>{fields+=m.rate*m.hours;m.present.forEach(id=>{const r=pl[id];if(!r)return;r.n++;r.due+=m.fee;due+=m.fee;if(m.paid.includes(id)){r.paid+=m.fee;paid+=m.fee}})});
   mv.forEach(x=>x.amount>=0?inc+=x.amount:exp-=x.amount);
-  return{ms,mv,due,paid,fields,inc,exp,bal:paid+inc-fields-exp,pl:Object.values(pl)};
+  const ys=[...new Set([...S.matches.map(m=>sOf(m.date)),...S.moves.map(m=>sOf(m.date))])].filter(y=>y<cur);
+  const open=ys.reduce((a,y)=>a+sBal(y),0);
+  return{ms,mv,due,paid,fields,inc,exp,open,ys,bal:open+paid+inc-fields-exp,pl:Object.values(pl)};
 }
 const row=(l,v)=>`<div class="row"><span>${l}</span><b class="${v<0?'neg':''}">${eur(v)}</b></div>`;
 
@@ -102,7 +110,7 @@ function vCassa(){
   const c=calc();
   const list=c.pl.filter(r=>r.n>0).sort((a,b)=>(b.due-b.paid)-(a.due-a.paid)||a.p.name.localeCompare(b.p.name));
   return `<section class="hero"><div class="lbl">Saldo cassa ${sName(cur)}</div><div class="big ${c.bal<0?'neg':''}">${eur(c.bal)}</div><div class="sub">${c.ms.length} partite giocate</div></section>
-  <div class="rows">${row('Quote incassate',c.paid)}${c.inc?row('Altre entrate',c.inc):''}${row('Affitto campo',-c.fields)}${c.exp?row('Spese extra',-c.exp):''}</div>
+  <div class="rows">${c.ys.length?row('Riporto stagione precedente',c.open):''}${row('Quote incassate',c.paid)}${c.inc?row('Altre entrate',c.inc):''}${row('Affitto campo',-c.fields)}${c.exp?row('Spese extra',-c.exp):''}</div>
   <div class="note">Ancora da incassare: <b class="${c.due-c.paid>0?'debt':''}">${eur(c.due-c.paid)}</b></div>
   <h2>Giocatori</h2>
   ${list.length?`<div class="rows">${list.map(r=>{const d=r.due-r.paid;return `<div class="row"><span><b>${esc(r.p.name)}</b><br><span class="mute">${r.n} presenze · versato ${eur(r.paid)}</span></span>${d>0?`<span style="text-align:right"><span class="debt">deve ${eur(d)}</span><br><button class="btn sm" data-act="settle" data-id="${r.p.id}">Segna saldato</button></span>`:'<span class="mute">in regola</span>'}</div>`}).join('')}</div>`:'<p class="mute">Nessuna presenza registrata in questa stagione. Aggiungi i giocatori e poi la prima partita.</p>'}${attSec(c)}`;
